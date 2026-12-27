@@ -1,0 +1,233 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Private user account metadata and preferences isolated per Firebase UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "email": { "type": "string", "maxLength": 160 },
+        "storeId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "pinHash": { "type": "string", "maxLength": 160 },
+        "pinEnabled": { "type": "boolean" },
+        "darkMode": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "storeId", "pinHash", "pinEnabled", "darkMode", "createdAt", "updatedAt"]
+    },
+    "Store": {
+      "title": "Store",
+      "description": "Shop workspace metadata, sync key, daily balance state, and security hashes.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "syncKey": { "type": "string", "minLength": 6, "maxLength": 40, "pattern": "^[A-Z0-9\\-]+$" },
+        "currency": { "type": "string", "minLength": 1, "maxLength": 8 },
+        "taxRate": { "type": "number" },
+        "address": { "type": "string", "maxLength": 180 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "receiptFooter": { "type": "string", "maxLength": 180 },
+        "managerPasswordHash": { "type": "string", "maxLength": 160 },
+        "recoveryKeyHash": { "type": "string", "maxLength": 160 },
+        "lastActiveDate": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "openingFloat": { "type": "number" },
+        "todaySalesTotal": { "type": "number" },
+        "todayTransactionsCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "ownerId", "syncKey", "currency", "taxRate", "address", "phone", "receiptFooter", "managerPasswordHash", "recoveryKeyHash", "lastActiveDate", "openingFloat", "todaySalesTotal", "todayTransactionsCount", "createdAt", "updatedAt"]
+    },
+    "StoreMember": {
+      "title": "StoreMember",
+      "description": "Authorized device/account member linked to a store via owner status or sync key.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "role": { "type": "string", "enum": ["owner", "cashier"] },
+        "syncKey": { "type": "string", "minLength": 6, "maxLength": 40, "pattern": "^[A-Z0-9\\-]+$" },
+        "cashierId": { "type": "string", "maxLength": 128 },
+        "joinedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "role", "syncKey", "joinedAt"]
+    },
+    "SyncKeyMap": {
+      "title": "SyncKeyMap",
+      "description": "Direct key-lookup document resolving a Live Sync Key to its Store ID without listing stores.",
+      "type": "object",
+      "properties": {
+        "syncKey": { "type": "string", "minLength": 6, "maxLength": 40, "pattern": "^[A-Z0-9\\-]+$" },
+        "storeId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "storeName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["syncKey", "storeId", "storeName", "ownerId", "createdAt"]
+    },
+    "Cashier": {
+      "title": "Cashier",
+      "description": "Registered cashier profile with salted password hash and daily shift counters.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "username": { "type": "string", "minLength": 2, "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-.]+$" },
+        "role": { "type": "string", "enum": ["manager", "cashier"] },
+        "pinHash": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "active": { "type": "boolean" },
+        "dailySales": { "type": "number" },
+        "dailyTransactions": { "type": "number" },
+        "lastActiveDate": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "name", "username", "role", "pinHash", "active", "dailySales", "dailyTransactions", "lastActiveDate", "createdAt", "updatedAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Shop inventory item with pricing, stock level, threshold, and SKU/barcode.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "sku": { "type": "string", "maxLength": 48 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 48 },
+        "price": { "type": "number" },
+        "cost": { "type": "number" },
+        "stock": { "type": "number" },
+        "lowStockThreshold": { "type": "number" },
+        "barcode": { "type": "string", "maxLength": 64 },
+        "unit": { "type": "string", "maxLength": 24 },
+        "updatedBy": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "name", "sku", "category", "price", "cost", "stock", "lowStockThreshold", "barcode", "unit", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "Sale": {
+      "title": "Sale",
+      "description": "Completed POS sale record and receipt snapshot.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "receiptNumber": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "dateKey": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "items": { "type": "array" },
+        "subtotal": { "type": "number" },
+        "tax": { "type": "number" },
+        "total": { "type": "number" },
+        "amountPaid": { "type": "number" },
+        "changeDue": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["cash", "card", "mobile"] },
+        "mobileProvider": { "type": "string", "enum": ["MTN Mobile Money", "Telecel Cash", "AirtelTigo Cash (AT Cash)"] },
+        "cashierId": { "type": "string", "maxLength": 128 },
+        "cashierName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "receiptNumber", "dateKey", "items", "subtotal", "tax", "total", "amountPaid", "changeDue", "paymentMethod", "cashierId", "cashierName", "createdByUid", "createdAt"]
+    },
+    "DailyClose": {
+      "title": "DailyClose",
+      "description": "Archived end-of-day / midnight reset financial summary.",
+      "type": "object",
+      "properties": {
+        "dateKey": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "totalSales": { "type": "number" },
+        "transactionsCount": { "type": "number" },
+        "itemsSold": { "type": "number" },
+        "cashTotal": { "type": "number" },
+        "cardTotal": { "type": "number" },
+        "mobileTotal": { "type": "number" },
+        "openingFloat": { "type": "number" },
+        "closingBalance": { "type": "number" },
+        "closedBy": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["dateKey", "ownerId", "totalSales", "transactionsCount", "itemsSold", "cashTotal", "cardTotal", "mobileTotal", "openingFloat", "closingBalance", "closedBy", "createdAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Real-time cashier team chat message synced across store devices.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "text": { "type": "string", "minLength": 1, "maxLength": 800 },
+        "senderUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "senderRole": { "type": "string", "enum": ["owner", "manager", "cashier"] },
+        "channel": { "type": "string", "enum": ["general", "stock", "shift"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "text", "senderUid", "senderName", "senderRole", "channel", "createdAt"]
+    },
+    "ShopNotification": {
+      "title": "ShopNotification",
+      "description": "Activity notification bar entry tracking sales, stock, shifts, and resets.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["sale", "inventory", "cashier", "chat", "system", "alert"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 260 },
+        "actorName": { "type": "string", "maxLength": 80 },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "type", "title", "message", "actorName", "read", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Private user account profile and local app preferences."
+    },
+    "/syncKeys/{syncKeyId}": {
+      "schema": { "$ref": "#/entities/SyncKeyMap" },
+      "description": "Direct lookup from Live Sync Key to Store ID."
+    },
+    "/stores/{storeId}": {
+      "schema": { "$ref": "#/entities/Store" },
+      "description": "Store metadata, sync key, daily balance reset state, and manager hashes."
+    },
+    "/stores/{storeId}/members/{memberUid}": {
+      "schema": { "$ref": "#/entities/StoreMember" },
+      "description": "Authorized store members (owner and synced cashier devices)."
+    },
+    "/stores/{storeId}/cashiers/{cashierId}": {
+      "schema": { "$ref": "#/entities/Cashier" },
+      "description": "Registered cashier accounts belonging to the store."
+    },
+    "/stores/{storeId}/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Store product inventory catalog."
+    },
+    "/stores/{storeId}/sales/{saleId}": {
+      "schema": { "$ref": "#/entities/Sale" },
+      "description": "Sales transactions and thermal receipt records."
+    },
+    "/stores/{storeId}/dailyCloses/{dateKey}": {
+      "schema": { "$ref": "#/entities/DailyClose" },
+      "description": "End-of-day archived balances produced by midnight resets."
+    },
+    "/stores/{storeId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Real-time cashier team chat synced across devices."
+    },
+    "/stores/{storeId}/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/ShopNotification" },
+      "description": "Activity feed entries for the notification bar."
+    }
+  }
+}
