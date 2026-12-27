@@ -2,18 +2,56 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import fs from 'fs';
 import path from 'path';
-import {defineConfig} from 'vite';
-import {VitePWA} from 'vite-plugin-pwa';
+import { fileURLToPath } from 'url';
+import { defineConfig } from 'vite';
+import { VitePWA } from 'vite-plugin-pwa';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const GH_PAGES_404_HTML = `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Master Shop Manager</title>
+    <script>
+      (function () {
+        var key = 'msm_404_redirect';
+        try {
+          if (sessionStorage.getItem(key)) return;
+          sessionStorage.setItem(key, '1');
+        } catch (e) {}
+        var parts = window.location.pathname.split('/').filter(Boolean);
+        var isProjectPage =
+          /\\.github\\.io$/i.test(window.location.hostname) &&
+          parts.length > 0 &&
+          parts[0].indexOf('.') === -1;
+        var target = isProjectPage ? '/' + parts[0] + '/' : '/';
+        window.location.replace(target + window.location.search + window.location.hash);
+      })();
+    </script>
+  </head>
+  <body style="font-family:system-ui,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#f8fafc;color:#0f172a;">
+    <p style="font-size:14px;">Opening Master Shop Manager… <a href="./">Continue</a></p>
+  </body>
+</html>
+`;
 
 export default defineConfig(() => {
   return {
     base: './',
+    build: {
+      target: 'es2020',
+      outDir: 'dist',
+      emptyOutDir: true,
+    },
     plugins: [
       react(),
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
+        includeManifestIcons: false,
         manifest: {
           id: './',
           name: 'Master Shop Manager',
@@ -51,6 +89,7 @@ export default defineConfig(() => {
           navigateFallbackDenylist: [/^\/api\//],
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+          globIgnores: ['**/404.html'],
           runtimeCaching: [
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
@@ -101,7 +140,7 @@ export default defineConfig(() => {
           const srcAssets = path.resolve(__dirname, 'src/assets');
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
-            fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
+            fs.cpSync(srcAssets, distAssets, { recursive: true, force: true });
           }
         },
       },
@@ -113,14 +152,13 @@ export default defineConfig(() => {
             return;
           }
           const distDir = path.resolve(__dirname, 'dist');
-          const indexHtml = path.resolve(distDir, 'index.html');
           const fallbackHtml = path.resolve(distDir, '404.html');
           const noJekyll = path.resolve(distDir, '.nojekyll');
-          if (fs.existsSync(indexHtml)) {
-            fs.copyFileSync(indexHtml, fallbackHtml);
-          }
-          if (fs.existsSync(distDir) && !fs.existsSync(noJekyll)) {
-            fs.writeFileSync(noJekyll, '');
+          if (fs.existsSync(distDir)) {
+            fs.writeFileSync(fallbackHtml, GH_PAGES_404_HTML);
+            if (!fs.existsSync(noJekyll)) {
+              fs.writeFileSync(noJekyll, '');
+            }
           }
         },
       },
