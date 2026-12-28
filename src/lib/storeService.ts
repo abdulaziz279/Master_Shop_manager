@@ -220,6 +220,8 @@ export async function joinStoreBySyncKey(params: {
     throw new Error('Please enter a valid Live Sync Key (e.g. SYNC-XXXX-XXXX).');
   }
   const mapRef = doc(db, 'syncKeys', key);
+  let currentPath = `syncKeys/${key}`;
+  let currentOp: OperationType = OperationType.GET;
   try {
     const mapSnap = await getDoc(mapRef);
     if (!mapSnap.exists()) {
@@ -227,20 +229,27 @@ export async function joinStoreBySyncKey(params: {
     }
     const { storeId } = mapSnap.data() as { storeId: string };
     const memberRef = doc(db, 'stores', storeId, 'members', params.uid);
+    currentPath = `stores/${storeId}/members/${params.uid}`;
+    currentOp = OperationType.GET;
     const memberSnap = await getDoc(memberRef);
     if (!memberSnap.exists()) {
+      currentOp = OperationType.WRITE;
       await setDoc(memberRef, {
         uid: params.uid,
-        displayName: sanitizeString(params.displayName || 'Cashier', 80),
+        displayName: sanitizeString(params.displayName || 'Cashier', 80) || 'Cashier',
         role: 'cashier',
         syncKey: key,
         joinedAt: serverTimestamp(),
       });
     }
+    currentPath = `stores/${storeId}`;
+    currentOp = OperationType.GET;
     const storeSnap = await getDoc(doc(db, 'stores', storeId));
     if (!storeSnap.exists()) {
       throw new Error('Store workspace could not be loaded.');
     }
+    currentPath = `users/${params.uid}`;
+    currentOp = OperationType.UPDATE;
     await updateUserAccount(params.uid, { storeId });
     const store = storeSnap.data() as Store;
     await addNotification(storeId, store.ownerId, {
@@ -251,10 +260,10 @@ export async function joinStoreBySyncKey(params: {
     });
     return store;
   } catch (error) {
-    if (error instanceof Error && (error.message.includes('No store found') || error.message.includes('valid Live Sync Key'))) {
+    if (error instanceof Error && (error.message.includes('No store found') || error.message.includes('valid Live Sync Key') || error.message.includes('could not be loaded'))) {
       throw error;
     }
-    handleFirestoreError(error, OperationType.WRITE, `syncKeys/${key}`);
+    handleFirestoreError(error, currentOp, currentPath);
   }
 }
 

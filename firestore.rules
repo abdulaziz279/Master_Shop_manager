@@ -268,7 +268,10 @@ service cloud.firestore {
 
       // --- /stores/{storeId}/members/{memberUid} ---
       match /members/{memberUid} {
-        allow get: if isValidId(storeId) && isValidId(memberUid) && isStoreMember(storeId);
+        allow get: if isValidId(storeId) && isValidId(memberUid) && isVerified() && (
+          memberUid == request.auth.uid ||
+          isStoreMember(storeId)
+        );
         allow list: if isStoreMember(storeId);
         allow create: if isValidId(storeId) && isValidId(memberUid) && isVerified()
           && memberUid == request.auth.uid
