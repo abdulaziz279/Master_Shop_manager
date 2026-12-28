@@ -185,7 +185,7 @@ export default function App() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [logoutOpen, setLogoutOpen] = useState(false);
-  const [authModalMode, setAuthModalMode] = useState<'none' | 'auth' | 'joinStore'>('none');
+  const [authModalMode, setAuthModalMode] = useState<'none' | 'auth' | 'login' | 'joinStore'>('none');
   const [receiptSale, setReceiptSale] = useState<Sale | null>(null);
   const [scannerOpen, setScannerOpen] = useState(false);
   const [protectedAction, setProtectedAction] = useState<PendingProtectedAction | null>(null);
@@ -1096,6 +1096,7 @@ export default function App() {
         onOpenLogout={() => setLogoutOpen(true)}
         onOpenJoinStore={() => setAuthModalMode('joinStore')}
         onOpenAuthSetup={() => setAuthModalMode('auth')}
+        onOpenOperatorLogin={() => setAuthModalMode('login')}
       />
 
       {/* Activity Notification Bar */}
@@ -1117,14 +1118,43 @@ export default function App() {
         initialView={
           authModalMode === 'joinStore'
             ? 'joinStore'
-            : firebaseUser
-              ? 'setupStore'
-              : 'login'
+            : authModalMode === 'login'
+              ? 'login'
+              : firebaseUser
+                ? 'setupStore'
+                : 'login'
         }
         isAuthenticated={Boolean(firebaseUser)}
         currentStore={store}
+        cashiers={cashiers}
+        operator={operator}
+        isStoreOwner={isStoreOwner}
         canClose={Boolean(firebaseUser && store)}
         onClose={() => setAuthModalMode('none')}
+        onCashierLogin={(cashier) => {
+          setOperator({
+            id: cashier.id,
+            name: cashier.name,
+            role: cashier.role,
+            username: cashier.username,
+          });
+          if (store) {
+            void addNotification(store.id, store.ownerId, {
+              type: 'cashier',
+              title: 'Cashier signed in',
+              message: `${cashier.name} started their shift via login modal.`,
+              actorName: cashier.name,
+            });
+          }
+          showToast(`Signed in as ${cashier.name}.`);
+        }}
+        onOwnerSwitch={() => {
+          if (!firebaseUser) return;
+          const ownerName = userAccount?.displayName || firebaseUser.displayName || 'Shop Owner';
+          setOperator({ id: firebaseUser.uid, name: ownerName, role: 'owner' });
+          showToast('Switched to Owner mode.');
+        }}
+        onStayInLogin={() => setAuthModalMode('login')}
         onSetupStore={async (params) => {
           if (!firebaseUser) throw new Error('Sign in first.');
           const res = await createStoreWorkspace({

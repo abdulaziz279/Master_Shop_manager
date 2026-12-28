@@ -15,6 +15,7 @@ import {
   Trash2,
   Upload,
   User,
+  UserCheck,
   X,
 } from 'lucide-react';
 import { CURRENCY_OPTIONS, DEFAULT_CURRENCY } from '../lib/crypto';
@@ -66,6 +67,7 @@ interface SettingsSidebarProps {
   onOpenLogout: () => void;
   onOpenJoinStore: () => void;
   onOpenAuthSetup: () => void;
+  onOpenOperatorLogin?: () => void;
 }
 
 export const SettingsSidebar: React.FC<SettingsSidebarProps> = ({
@@ -96,6 +98,7 @@ export const SettingsSidebar: React.FC<SettingsSidebarProps> = ({
   onOpenDeleteAccountConfirm,
   onOpenLogout,
   onOpenJoinStore,
+  onOpenOperatorLogin,
 }) => {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [section, setSection] = useState<'main' | 'account' | 'store' | 'security' | 'printer'>('main');
@@ -341,6 +344,16 @@ export const SettingsSidebar: React.FC<SettingsSidebarProps> = ({
               )}
 
               <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2">
+                {store && onOpenOperatorLogin && (
+                  <button
+                    type="button"
+                    onClick={() => { onOpenOperatorLogin(); onClose(); }}
+                    className="w-full h-10 rounded-xl border border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-400 text-xs font-medium flex items-center justify-center gap-2 hover:bg-emerald-50 dark:hover:bg-emerald-950/30"
+                  >
+                    <UserCheck className="w-3.5 h-3.5" />
+                    Switch Login (Owner / Cashier)
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => { onLockNow(); onClose(); }}
