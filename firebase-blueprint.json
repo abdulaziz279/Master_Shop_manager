@@ -157,19 +157,34 @@
     },
     "ChatMessage": {
       "title": "ChatMessage",
-      "description": "Real-time cashier team chat message synced across store devices.",
+      "description": "Real-time cashier team chat message synced across store devices, with optional PDF, image, or video attachment metadata.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "text": { "type": "string", "minLength": 1, "maxLength": 800 },
+        "text": { "type": "string", "minLength": 0, "maxLength": 800 },
         "senderUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "senderName": { "type": "string", "minLength": 1, "maxLength": 80 },
         "senderRole": { "type": "string", "enum": ["owner", "manager", "cashier"] },
         "channel": { "type": "string", "enum": ["general", "stock", "shift"] },
+        "attachments": { "type": "array" },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "ownerId", "text", "senderUid", "senderName", "senderRole", "channel", "createdAt"]
+    },
+    "ChatChunk": {
+      "title": "ChatChunk",
+      "description": "Immutable base64 data chunk for a PDF, image, or video shared inside a chat message.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "attachmentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "index": { "type": "number" },
+        "data": { "type": "string", "minLength": 1, "maxLength": 350000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "attachmentId", "index", "data", "createdAt"]
     },
     "ShopNotification": {
       "title": "ShopNotification",
@@ -224,6 +239,10 @@
     "/stores/{storeId}/messages/{messageId}": {
       "schema": { "$ref": "#/entities/ChatMessage" },
       "description": "Real-time cashier team chat synced across devices."
+    },
+    "/stores/{storeId}/messages/{messageId}/chunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/ChatChunk" },
+      "description": "Chunked binary payloads for chat PDF, image, and video attachments."
     },
     "/stores/{storeId}/notifications/{notificationId}": {
       "schema": { "$ref": "#/entities/ShopNotification" },

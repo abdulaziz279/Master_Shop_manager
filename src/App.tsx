@@ -289,7 +289,14 @@ export default function App() {
           cashiers,
           sales,
           dailyCloses,
-          messages,
+          messages: messages.map((m) =>
+            m.attachments
+              ? {
+                  ...m,
+                  attachments: m.attachments.map(({ thumbDataUrl: _omit, ...rest }) => rest),
+                }
+              : m
+          ),
           notifications,
         })
       );
@@ -962,7 +969,7 @@ export default function App() {
                 messages={messages}
                 operator={operator}
                 currentUid={firebaseUser.uid}
-                onSendMessage={async (channel: ChatChannel, text: string) => {
+                onSendMessage={async (channel: ChatChannel, text: string, preparedFiles, onProgress) => {
                   await sendChatMessageDoc({
                     storeId: store.id,
                     ownerId: store.ownerId,
@@ -971,6 +978,8 @@ export default function App() {
                     senderRole: operator.role,
                     channel,
                     text,
+                    preparedFiles,
+                    onProgress,
                   });
                 }}
               />

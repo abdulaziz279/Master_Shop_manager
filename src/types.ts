@@ -116,6 +116,18 @@ export interface DailyClose {
   createdAt?: unknown;
 }
 
+export type ChatAttachmentKind = 'image' | 'pdf' | 'video';
+
+export interface ChatAttachment {
+  id: string;
+  name: string;
+  mimeType: string;
+  kind: ChatAttachmentKind;
+  size: number;
+  chunkCount: number;
+  thumbDataUrl?: string;
+}
+
 export interface ChatMessage {
   id: string;
   ownerId: string;
@@ -124,6 +136,7 @@ export interface ChatMessage {
   senderName: string;
   senderRole: 'owner' | 'manager' | 'cashier';
   channel: ChatChannel;
+  attachments?: ChatAttachment[];
   createdAt?: unknown;
   createdAtMs?: number;
 }

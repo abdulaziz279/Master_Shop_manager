@@ -30,10 +30,16 @@ import {
   sanitizeString,
   sanitizeSyncKey,
 } from './crypto';
+import {
+  base64ChunksToBlob,
+  blobToBase64Chunks,
+  type PreparedAttachment,
+} from './chatMedia';
 import type {
   CartItem,
   Cashier,
   CashierRole,
+  ChatAttachment,
   ChatChannel,
   ChatMessage,
   DailyClose,
@@ -661,6 +667,44 @@ export async function performMidnightReset(params: {
   }
 }
 
+const attachmentUrlCache = new Map<string, string>();
+
+export async function loadChatAttachmentBlobUrl(
+  storeId: string,
+  messageId: string,
+  attachment: ChatAttachment
+): Promise<string> {
+  const cacheKey = `${storeId}/${messageId}/${attachment.id}`;
+  const cached = attachmentUrlCache.get(cacheKey);
+  if (cached) return cached;
+
+  try {
+    const snaps = await Promise.all(
+      Array.from({ length: attachment.chunkCount }, (_, i) =>
+        getDoc(doc(db, 'stores', storeId, 'messages', messageId, 'chunks', `${attachment.id}_${i}`))
+      )
+    );
+    const chunks: string[] = [];
+    for (const snap of snaps) {
+      if (!snap.exists()) {
+        throw new Error('This attachment is incomplete or has been removed.');
+      }
+      const data = snap.data() as { data?: string };
+      if (!data.data) throw new Error('Attachment chunk is empty.');
+      chunks.push(data.data);
+    }
+    const blob = base64ChunksToBlob(chunks, attachment.mimeType);
+    const url = URL.createObjectURL(blob);
+    attachmentUrlCache.set(cacheKey, url);
+    return url;
+  } catch (error) {
+    if (error instanceof Error && (error.message.includes('incomplete') || error.message.includes('empty'))) {
+      throw error;
+    }
+    handleFirestoreError(error, OperationType.GET, `stores/${storeId}/messages/${messageId}/chunks`);
+  }
+}
+
 export async function sendChatMessageDoc(params: {
   storeId: string;
   ownerId: string;
@@ -669,20 +713,73 @@ export async function sendChatMessageDoc(params: {
   senderRole: 'owner' | 'manager' | 'cashier';
   channel: ChatChannel;
   text: string;
+  preparedFiles?: PreparedAttachment[];
+  onProgress?: (percent: number) => void;
 }): Promise<ChatMessage> {
   const id = generateId('msg');
   const cleanText = sanitizeString(params.text, 800);
-  const msg: ChatMessage = {
-    id,
-    ownerId: params.ownerId,
-    text: cleanText,
-    senderUid: params.senderUid,
-    senderName: sanitizeString(params.senderName, 80) || 'Team Member',
-    senderRole: params.senderRole,
-    channel: params.channel,
-    createdAt: serverTimestamp(),
-  };
+  const files = params.preparedFiles || [];
+  if (!cleanText && files.length === 0) {
+    throw new Error('Enter a message or attach a file.');
+  }
+
   try {
+    const preparedChunks: Array<{ file: PreparedAttachment; chunks: string[] }> = [];
+    let totalChunks = 0;
+    for (const file of files) {
+      const chunks = await blobToBase64Chunks(file.blob);
+      preparedChunks.push({ file, chunks });
+      totalChunks += chunks.length;
+    }
+
+    const attachments: ChatAttachment[] = [];
+    let uploadedChunks = 0;
+
+    // Upload all chunks first so other devices never receive a message before its media is ready.
+    for (const entry of preparedChunks) {
+      const { file, chunks } = entry;
+      for (let i = 0; i < chunks.length; i++) {
+        const chunkId = `${file.id}_${i}`;
+        await setDoc(doc(db, 'stores', params.storeId, 'messages', id, 'chunks', chunkId), {
+          id: chunkId,
+          ownerId: params.ownerId,
+          attachmentId: file.id,
+          index: i,
+          data: chunks[i],
+          createdAt: serverTimestamp(),
+        });
+        uploadedChunks += 1;
+        if (params.onProgress && totalChunks > 0) {
+          params.onProgress(Math.round((uploadedChunks / totalChunks) * 100));
+        }
+      }
+
+      const meta: ChatAttachment = {
+        id: file.id,
+        name: file.name,
+        mimeType: file.mimeType,
+        kind: file.kind,
+        size: file.size,
+        chunkCount: chunks.length,
+        ...(file.thumbDataUrl ? { thumbDataUrl: file.thumbDataUrl } : {}),
+      };
+      attachments.push(meta);
+
+      // Warm local cache so the sender previews immediately with zero extra reads.
+      attachmentUrlCache.set(`${params.storeId}/${id}/${file.id}`, URL.createObjectURL(file.blob));
+    }
+
+    const msg: ChatMessage = {
+      id,
+      ownerId: params.ownerId,
+      text: cleanText,
+      senderUid: params.senderUid,
+      senderName: sanitizeString(params.senderName, 80) || 'Team Member',
+      senderRole: params.senderRole,
+      channel: params.channel,
+      ...(attachments.length > 0 ? { attachments } : {}),
+      createdAt: serverTimestamp(),
+    };
     await setDoc(doc(db, 'stores', params.storeId, 'messages', id), msg);
     return msg;
   } catch (error) {
@@ -751,6 +848,23 @@ export async function wipeStoreData(store: Store): Promise<void> {
     await wipeSubcollection(store.id, store.ownerId, 'sales');
     await wipeSubcollection(store.id, store.ownerId, 'cashiers');
     await wipeSubcollection(store.id, store.ownerId, 'dailyCloses');
+    // Clean up any chunked chat attachments before deleting parent messages
+    const msgSnap = await getDocs(
+      query(collection(db, 'stores', store.id, 'messages'), where('ownerId', '==', store.ownerId), limit(200))
+    );
+    for (const msgDoc of msgSnap.docs) {
+      const msgData = msgDoc.data() as ChatMessage;
+      if (Array.isArray(msgData.attachments) && msgData.attachments.length > 0) {
+        const chunkSnap = await getDocs(
+          query(collection(db, 'stores', store.id, 'messages', msgDoc.id, 'chunks'), where('ownerId', '==', store.ownerId), limit(200))
+        );
+        if (!chunkSnap.empty) {
+          const chunkBatch = writeBatch(db);
+          chunkSnap.docs.forEach((d) => chunkBatch.delete(d.ref));
+          await chunkBatch.commit();
+        }
+      }
+    }
     await wipeSubcollection(store.id, store.ownerId, 'messages');
     await wipeSubcollection(store.id, store.ownerId, 'notifications');
     await updateDoc(doc(db, 'stores', store.id), {
