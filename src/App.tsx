@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   deleteUser,
+  EmailAuthProvider,
   onAuthStateChanged,
+  reauthenticateWithCredential,
   signOut,
   updateProfile,
   type User,
@@ -32,6 +34,7 @@ import {
   getTimestampMs,
   getTodayKey,
   hashSecret,
+  verifySecret,
 } from './lib/crypto';
 import {
   connectBluetoothPrinter,
@@ -108,6 +111,8 @@ interface PendingProtectedAction {
   title: string;
   description: string;
   confirmLabel: string;
+  passwordLabel?: string;
+  onVerifyPassword?: (password: string) => Promise<boolean>;
   danger?: boolean;
   run: () => Promise<void>;
 }
@@ -495,6 +500,29 @@ export default function App() {
   }, [store, sales, cashiers, firebaseUser, showToast]);
 
   const isStoreOwner = Boolean(firebaseUser && store && store.ownerId === firebaseUser.uid);
+
+  const verifyOwnerAccountPassword = useCallback(
+    async (password: string): Promise<boolean> => {
+      if (store?.managerPasswordHash) {
+        const matchesManager = await verifySecret(password, store.managerPasswordHash);
+        if (matchesManager) return true;
+      }
+      if (
+        firebaseUser?.email &&
+        firebaseUser.providerData.some((p) => p.providerId === 'password')
+      ) {
+        try {
+          const cred = EmailAuthProvider.credential(firebaseUser.email, password);
+          await reauthenticateWithCredential(firebaseUser, cred);
+          return true;
+        } catch {
+          return false;
+        }
+      }
+      return false;
+    },
+    [firebaseUser, store?.managerPasswordHash]
+  );
   const unreadNotifs = useMemo(() => notifications.filter((n) => !n.read).length, [notifications]);
   const todayKey = getTodayKey();
   const todayStats = useMemo(() => {
@@ -980,8 +1008,10 @@ export default function App() {
                 onUpdateCashierProtected={(cashierId, updates, onSuccess) => {
                   setProtectedAction({
                     title: 'Confirm Cashier Update',
-                    description: `Enter the Manager Password to update "${updates.name}".`,
+                    description: `Enter the Owner account password to update "${updates.name}". The cashier's PIN is not required.`,
                     confirmLabel: 'Save Changes',
+                    passwordLabel: 'Owner Account Password',
+                    onVerifyPassword: verifyOwnerAccountPassword,
                     run: async () => {
                       await updateCashierDoc(store.id, store.ownerId, cashierId, operator.name, updates);
                       if (operator.id === cashierId) {
@@ -1000,8 +1030,10 @@ export default function App() {
                 onDeleteCashierProtected={(cashier) => {
                   setProtectedAction({
                     title: 'Remove Cashier',
-                    description: `Enter the Manager Password to permanently remove "${cashier.name}" (@${cashier.username}) from this store.`,
+                    description: `Enter the Owner account password to permanently remove "${cashier.name}" (@${cashier.username}) from this store.`,
                     confirmLabel: 'Remove Cashier',
+                    passwordLabel: 'Owner Account Password',
+                    onVerifyPassword: verifyOwnerAccountPassword,
                     danger: true,
                     run: async () => {
                       await deleteCashierDoc(store.id, store.ownerId, cashier, operator.name);
@@ -1279,8 +1311,10 @@ export default function App() {
         title={protectedAction?.title || ''}
         description={protectedAction?.description || ''}
         confirmLabel={protectedAction?.confirmLabel}
+        passwordLabel={protectedAction?.passwordLabel}
         danger={protectedAction?.danger}
         passwordHash={store?.managerPasswordHash || ''}
+        onVerifyPassword={protectedAction?.onVerifyPassword}
         onConfirm={async () => {
           if (protectedAction) await protectedAction.run();
         }}

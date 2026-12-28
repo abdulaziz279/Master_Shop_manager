@@ -8,8 +8,10 @@ interface PasswordPromptModalProps {
   title: string;
   description: string;
   confirmLabel?: string;
+  passwordLabel?: string;
   danger?: boolean;
   passwordHash: string;
+  onVerifyPassword?: (password: string) => Promise<boolean>;
   onConfirm: () => Promise<void> | void;
   onClose: () => void;
 }
@@ -19,8 +21,10 @@ export const PasswordPromptModal: React.FC<PasswordPromptModalProps> = ({
   title,
   description,
   confirmLabel = 'Verify & Continue',
+  passwordLabel = 'Owner / Manager Password',
   danger = false,
   passwordHash,
+  onVerifyPassword,
   onConfirm,
   onClose,
 }) => {
@@ -41,15 +45,17 @@ export const PasswordPromptModal: React.FC<PasswordPromptModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!password) {
-      setError('Enter the manager password.');
+      setError(`Enter the ${passwordLabel.toLowerCase()}.`);
       return;
     }
     setBusy(true);
     setError('');
     try {
-      const ok = await verifySecret(password, passwordHash);
+      const ok = onVerifyPassword
+        ? await onVerifyPassword(password)
+        : await verifySecret(password, passwordHash);
       if (!ok) {
-        setError('Incorrect manager password.');
+        setError(`Incorrect ${passwordLabel.toLowerCase()}.`);
         setBusy(false);
         return;
       }
@@ -92,7 +98,7 @@ export const PasswordPromptModal: React.FC<PasswordPromptModalProps> = ({
         <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
           <div>
             <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
-              Manager Password
+              {passwordLabel}
             </label>
             <PasswordInput
               autoFocus

@@ -48,6 +48,7 @@ export const CashiersView: React.FC<CashiersViewProps> = ({
   const [editRole, setEditRole] = useState<CashierRole>('cashier');
   const [editActive, setEditActive] = useState(true);
   const [editPin, setEditPin] = useState('');
+  const [showEditPinReset, setShowEditPinReset] = useState(false);
   const [editErr, setEditErr] = useState('');
 
   // Cashier switch login modal
@@ -108,6 +109,7 @@ export const CashiersView: React.FC<CashiersViewProps> = ({
     setEditRole(c.role);
     setEditActive(c.active);
     setEditPin('');
+    setShowEditPinReset(false);
     setEditErr('');
   };
 
@@ -410,7 +412,7 @@ export const CashiersView: React.FC<CashiersViewProps> = ({
               <div>
                 <h2 className="text-base font-semibold">Edit Cashier Details</h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Manager password will be requested to save.
+                  Requires only the Owner&apos;s account password — not the cashier&apos;s PIN.
                 </p>
               </div>
               <button
@@ -440,9 +442,32 @@ export const CashiersView: React.FC<CashiersViewProps> = ({
                   <option value="manager">Manager</option>
                 </select>
               </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Reset Cashier PIN (leave blank to keep current)</label>
-                <PasswordInput value={editPin} onChange={(e) => setEditPin(e.target.value)} placeholder="Optional new PIN (min 4)" className="w-full h-10 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm font-mono" />
+              <div className="pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowEditPinReset((prev) => {
+                      if (prev) setEditPin('');
+                      return !prev;
+                    });
+                  }}
+                  className="text-xs font-medium text-emerald-700 dark:text-emerald-400 hover:underline"
+                >
+                  {showEditPinReset ? 'Hide optional PIN reset' : 'Reset cashier PIN (optional)'}
+                </button>
+                {showEditPinReset && (
+                  <div className="mt-2">
+                    <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
+                      New PIN to assign (not required to edit details)
+                    </label>
+                    <PasswordInput
+                      value={editPin}
+                      onChange={(e) => setEditPin(e.target.value)}
+                      placeholder="New PIN (min 4)"
+                      className="w-full h-10 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm font-mono"
+                    />
+                  </div>
+                )}
               </div>
               <label className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer pt-1">
                 <input type="checkbox" checked={editActive} onChange={(e) => setEditActive(e.target.checked)} className="w-4 h-4 accent-emerald-600" />
