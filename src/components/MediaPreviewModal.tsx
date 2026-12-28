@@ -43,6 +43,7 @@ export const MediaPreviewModal: React.FC<MediaPreviewModalProps> = ({
   const [resolvedUrls, setResolvedUrls] = useState<Record<string, string>>({});
   const [loadingId, setLoadingId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState('');
+  const [retryTick, setRetryTick] = useState(0);
 
   useEffect(() => {
     if (open) {
@@ -81,7 +82,7 @@ export const MediaPreviewModal: React.FC<MediaPreviewModalProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [open, current, resolvedUrls]);
+  }, [open, current, resolvedUrls, retryTick]);
 
   useEffect(() => {
     if (!open) return;
@@ -188,7 +189,19 @@ export const MediaPreviewModal: React.FC<MediaPreviewModalProps> = ({
         ) : errorMsg ? (
           <div className="max-w-sm text-center p-6 rounded-2xl bg-slate-900 border border-white/10">
             <p className="text-sm font-medium text-rose-400 mb-2">Unable to load preview</p>
-            <p className="text-xs text-slate-300">{errorMsg}</p>
+            <p className="text-xs text-slate-300 mb-4">{errorMsg}</p>
+            {current.loadUrl && (
+              <button
+                type="button"
+                onClick={() => {
+                  setErrorMsg('');
+                  setRetryTick((t) => t + 1);
+                }}
+                className="h-9 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-xs font-medium text-white transition-colors"
+              >
+                Retry Loading
+              </button>
+            )}
           </div>
         ) : currentUrl ? (
           current.kind === 'image' ? (
@@ -208,12 +221,18 @@ export const MediaPreviewModal: React.FC<MediaPreviewModalProps> = ({
             />
           ) : (
             <div className="w-full max-w-4xl h-full flex flex-col gap-2 min-h-0">
-              <iframe
+              <object
                 key={current.id}
-                src={currentUrl}
-                title={current.name}
+                data={currentUrl}
+                type="application/pdf"
                 className="w-full flex-1 min-h-0 rounded-xl bg-white border border-white/15"
-              />
+              >
+                <iframe
+                  src={currentUrl}
+                  title={current.name}
+                  className="w-full h-full min-h-[55vh] rounded-xl bg-white"
+                />
+              </object>
               <p className="text-center text-[11px] text-slate-400 shrink-0">
                 If your mobile browser doesn&apos;t scroll the embedded PDF preview, tap{' '}
                 <button

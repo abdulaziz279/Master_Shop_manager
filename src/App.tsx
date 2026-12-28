@@ -289,8 +289,8 @@ export default function App() {
           cashiers,
           sales,
           dailyCloses,
-          messages: messages.map((m) =>
-            m.attachments
+          messages: messages.map((m, idx) =>
+            m.attachments && idx < Math.max(0, messages.length - 15)
               ? {
                   ...m,
                   attachments: m.attachments.map(({ thumbDataUrl: _omit, ...rest }) => rest),

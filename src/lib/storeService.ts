@@ -3,6 +3,7 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  getDocFromServer,
   getDocs,
   limit,
   query,
@@ -668,6 +669,7 @@ export async function performMidnightReset(params: {
 }
 
 const attachmentUrlCache = new Map<string, string>();
+const attachmentInFlightCache = new Map<string, Promise<string>>();
 
 export async function loadChatAttachmentBlobUrl(
   storeId: string,
@@ -678,31 +680,55 @@ export async function loadChatAttachmentBlobUrl(
   const cached = attachmentUrlCache.get(cacheKey);
   if (cached) return cached;
 
-  try {
-    const snaps = await Promise.all(
-      Array.from({ length: attachment.chunkCount }, (_, i) =>
-        getDoc(doc(db, 'stores', storeId, 'messages', messageId, 'chunks', `${attachment.id}_${i}`))
-      )
-    );
-    const chunks: string[] = [];
-    for (const snap of snaps) {
-      if (!snap.exists()) {
-        throw new Error('This attachment is incomplete or has been removed.');
-      }
-      const data = snap.data() as { data?: string };
-      if (!data.data) throw new Error('Attachment chunk is empty.');
-      chunks.push(data.data);
-    }
-    const blob = base64ChunksToBlob(chunks, attachment.mimeType);
-    const url = URL.createObjectURL(blob);
-    attachmentUrlCache.set(cacheKey, url);
-    return url;
-  } catch (error) {
-    if (error instanceof Error && (error.message.includes('incomplete') || error.message.includes('empty'))) {
-      throw error;
-    }
-    handleFirestoreError(error, OperationType.GET, `stores/${storeId}/messages/${messageId}/chunks`);
+  const existingFlight = attachmentInFlightCache.get(cacheKey);
+  if (existingFlight) return existingFlight;
+
+  const count = Math.floor(Number(attachment.chunkCount) || 0);
+  if (count < 1 || count > 61) {
+    throw new Error('This attachment metadata is invalid.');
   }
+
+  const task = (async (): Promise<string> => {
+    try {
+      const snaps = await Promise.all(
+        Array.from({ length: count }, async (_, i) => {
+          const ref = doc(db, 'stores', storeId, 'messages', messageId, 'chunks', `${attachment.id}_${i}`);
+          const snap = await getDoc(ref);
+          if (snap.exists()) return snap;
+          // Retry directly against the server in case local cache has a stale miss on a newly joined device.
+          return getDocFromServer(ref);
+        })
+      );
+      const chunks: string[] = [];
+      for (const snap of snaps) {
+        if (!snap.exists()) {
+          throw new Error('This attachment is incomplete or has been removed.');
+        }
+        const data = snap.data() as { data?: string };
+        if (!data.data) throw new Error('Attachment chunk is empty.');
+        chunks.push(data.data);
+      }
+      const blob = base64ChunksToBlob(chunks, attachment.mimeType);
+      const url = URL.createObjectURL(blob);
+      attachmentUrlCache.set(cacheKey, url);
+      return url;
+    } catch (error) {
+      if (
+        error instanceof Error &&
+        (error.message.includes('incomplete') ||
+          error.message.includes('empty') ||
+          error.message.includes('invalid'))
+      ) {
+        throw error;
+      }
+      handleFirestoreError(error, OperationType.GET, `stores/${storeId}/messages/${messageId}/chunks`);
+    } finally {
+      attachmentInFlightCache.delete(cacheKey);
+    }
+  })();
+
+  attachmentInFlightCache.set(cacheKey, task);
+  return task;
 }
 
 export async function sendChatMessageDoc(params: {
@@ -764,9 +790,6 @@ export async function sendChatMessageDoc(params: {
         ...(file.thumbDataUrl ? { thumbDataUrl: file.thumbDataUrl } : {}),
       };
       attachments.push(meta);
-
-      // Warm local cache so the sender previews immediately with zero extra reads.
-      attachmentUrlCache.set(`${params.storeId}/${id}/${file.id}`, URL.createObjectURL(file.blob));
     }
 
     const msg: ChatMessage = {
@@ -781,6 +804,14 @@ export async function sendChatMessageDoc(params: {
       createdAt: serverTimestamp(),
     };
     await setDoc(doc(db, 'stores', params.storeId, 'messages', id), msg);
+
+    // Warm local cache after commit so the sender previews immediately with zero extra reads.
+    for (const entry of preparedChunks) {
+      attachmentUrlCache.set(
+        `${params.storeId}/${id}/${entry.file.id}`,
+        URL.createObjectURL(entry.file.blob)
+      );
+    }
     return msg;
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, `stores/${params.storeId}/messages/${id}`);
