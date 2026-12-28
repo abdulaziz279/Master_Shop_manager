@@ -1,6 +1,6 @@
 {
   "name": "Master Shop Manager",
   "description": "Mobile-responsive shop management and POS app with Firebase cloud sync, cashier accounts, Bluetooth thermal receipt printing, midnight balance resets, live team chat, and offline support.",
-  "requestFramePermissions": [],
+  "requestFramePermissions": ["camera"],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

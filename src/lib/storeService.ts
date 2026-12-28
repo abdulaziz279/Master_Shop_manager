@@ -119,6 +119,7 @@ export async function createStoreWorkspace(params: {
   ownerName: string;
   ownerEmail: string;
   storeName: string;
+  address?: string;
   phone?: string;
   currency: string;
   taxRate: number;
@@ -140,7 +141,7 @@ export async function createStoreWorkspace(params: {
     syncKey,
     currency: sanitizeString(params.currency || DEFAULT_CURRENCY, 8) || DEFAULT_CURRENCY,
     taxRate: Math.max(0, Math.min(50, Number(params.taxRate) || 0)),
-    address: '',
+    address: sanitizeString(params.address || '', 180),
     phone: sanitizeString(params.phone || '', 40),
     receiptFooter: 'Thank you for shopping with us!',
     managerPasswordHash,
@@ -665,6 +666,32 @@ export async function performMidnightReset(params: {
     return archive;
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `stores/${store.id}/dailyCloses/${dateKeyToArchive}`);
+  }
+}
+
+export async function findSaleByReceiptNumber(
+  storeId: string,
+  ownerId: string,
+  receiptNumber: string
+): Promise<Sale | null> {
+  const target = sanitizeString(receiptNumber.toUpperCase(), 40);
+  if (!target) return null;
+  try {
+    const q = query(
+      collection(db, 'stores', storeId, 'sales'),
+      where('ownerId', '==', ownerId),
+      limit(250)
+    );
+    const snap = await getDocs(q);
+    for (const d of snap.docs) {
+      const s = d.data() as Sale;
+      if ((s.receiptNumber || '').toUpperCase() === target) {
+        return s;
+      }
+    }
+    return null;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, `stores/${storeId}/sales`);
   }
 }
 

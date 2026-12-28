@@ -23,6 +23,7 @@ import {
   Menu,
   MessageSquare,
   Package,
+  ScanBarcode,
   ShoppingCart,
   WifiOff,
 } from 'lucide-react';
@@ -78,6 +79,7 @@ import type {
   UserAccount,
 } from './types';
 import { AuthModal } from './components/AuthModal';
+import { BarcodeScannerModal } from './components/BarcodeScannerModal';
 import { CashiersView } from './components/CashiersView';
 import { ChatView } from './components/ChatView';
 import { DashboardView } from './components/DashboardView';
@@ -185,6 +187,7 @@ export default function App() {
   const [logoutOpen, setLogoutOpen] = useState(false);
   const [authModalMode, setAuthModalMode] = useState<'none' | 'auth' | 'joinStore'>('none');
   const [receiptSale, setReceiptSale] = useState<Sale | null>(null);
+  const [scannerOpen, setScannerOpen] = useState(false);
   const [protectedAction, setProtectedAction] = useState<PendingProtectedAction | null>(null);
   const [toast, setToast] = useState('');
 
@@ -819,6 +822,17 @@ export default function App() {
         </nav>
 
         <div className="flex items-center gap-1.5 shrink-0">
+          {store && (
+            <button
+              type="button"
+              onClick={() => setScannerOpen(true)}
+              aria-label="Scan receipt barcode"
+              title="Scan receipt barcode"
+              className="min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+            >
+              <ScanBarcode className="w-5 h-5" />
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setNotifOpen(true)}
@@ -990,6 +1004,7 @@ export default function App() {
                 sales={sales}
                 dailyCloses={dailyCloses}
                 onViewSale={(sale) => setReceiptSale(sale)}
+                onOpenScanner={() => setScannerOpen(true)}
               />
             )}
           </>
@@ -1183,6 +1198,15 @@ export default function App() {
           });
         }}
         onClose={() => setReceiptSale(null)}
+      />
+
+      {/* Receipt Barcode Scanner Modal */}
+      <BarcodeScannerModal
+        open={scannerOpen}
+        store={store}
+        sales={sales}
+        onOpenReceiptModal={(sale) => setReceiptSale(sale)}
+        onClose={() => setScannerOpen(false)}
       />
     </div>
   );

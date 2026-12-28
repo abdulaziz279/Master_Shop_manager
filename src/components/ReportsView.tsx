@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Download, Printer } from 'lucide-react';
+import { Download, Printer, ScanBarcode } from 'lucide-react';
 import { DEFAULT_CURRENCY, formatMoney, formatShortDateTime, getTimestampMs } from '../lib/crypto';
 import type { DailyClose, Sale, Store } from '../types';
 
@@ -8,6 +8,7 @@ interface ReportsViewProps {
   sales: Sale[];
   dailyCloses: DailyClose[];
   onViewSale: (sale: Sale) => void;
+  onOpenScanner: () => void;
 }
 
 export const ReportsView: React.FC<ReportsViewProps> = ({
@@ -15,6 +16,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   sales,
   dailyCloses,
   onViewSale,
+  onOpenScanner,
 }) => {
   const [tab, setTab] = useState<'receipts' | 'daily'>('receipts');
   const currency = store.currency || DEFAULT_CURRENCY;
@@ -51,15 +53,25 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             Re-print thermal receipts or review midnight balance reset archives
           </p>
         </div>
-        <button
-          type="button"
-          onClick={exportCsv}
-          disabled={sales.length === 0}
-          className="h-10 px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium inline-flex items-center gap-2 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 self-start sm:self-auto"
-        >
-          <Download className="w-3.5 h-3.5" />
-          Export CSV
-        </button>
+        <div className="flex items-center gap-2 self-start sm:self-auto">
+          <button
+            type="button"
+            onClick={onOpenScanner}
+            className="h-10 px-4 rounded-xl bg-emerald-600 text-white text-xs font-medium inline-flex items-center gap-2 hover:bg-emerald-700"
+          >
+            <ScanBarcode className="w-3.5 h-3.5" />
+            Scan Receipt
+          </button>
+          <button
+            type="button"
+            onClick={exportCsv}
+            disabled={sales.length === 0}
+            className="h-10 px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium inline-flex items-center gap-2 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40"
+          >
+            <Download className="w-3.5 h-3.5" />
+            Export CSV
+          </button>
+        </div>
       </div>
 
       <div className="inline-flex items-center gap-1 p-1 bg-slate-200/70 dark:bg-slate-800 rounded-xl">

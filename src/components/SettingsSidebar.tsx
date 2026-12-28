@@ -122,6 +122,7 @@ export const SettingsSidebar: React.FC<SettingsSidebarProps> = ({
       if (store) {
         setStoreName(store.name);
         setCurrency(store.currency || DEFAULT_CURRENCY);
+        setAddress(store.address);
         setPhone(store.phone);
       }
     }
@@ -386,6 +387,17 @@ export const SettingsSidebar: React.FC<SettingsSidebarProps> = ({
                       />
                     </div>
                     <div>
+                      <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Shop Location / Address (on receipts)</label>
+                      <input
+                        type="text"
+                        value={address}
+                        onChange={(e) => setAddress(e.target.value)}
+                        disabled={!isStoreOwner}
+                        placeholder="e.g. Oxford Street, Osu, Accra"
+                        className="w-full h-10 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm disabled:opacity-60"
+                      />
+                    </div>
+                    <div>
                       <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Shop Phone Number (on receipts)</label>
                       <input
                         type="tel"
@@ -425,7 +437,7 @@ export const SettingsSidebar: React.FC<SettingsSidebarProps> = ({
                         name: storeName.trim() || store.name,
                         currency: currency.trim() || DEFAULT_CURRENCY,
                         taxRate: store.taxRate,
-                        address: store.address,
+                        address: address.trim(),
                         phone: phone.trim(),
                         receiptFooter: store.receiptFooter,
                       });
@@ -499,8 +511,8 @@ export const SettingsSidebar: React.FC<SettingsSidebarProps> = ({
                   </div>
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Address</label>
-                  <input type="text" value={address} onChange={(e) => setAddress(e.target.value)} disabled={!isStoreOwner} className="w-full h-10 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm disabled:opacity-60" />
+                  <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Shop Location / Address (on receipts)</label>
+                  <input type="text" value={address} onChange={(e) => setAddress(e.target.value)} disabled={!isStoreOwner} placeholder="e.g. Oxford Street, Osu, Accra" className="w-full h-10 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm disabled:opacity-60" />
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Phone</label>

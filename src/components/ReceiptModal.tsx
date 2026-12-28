@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Bluetooth, Check, Download, Printer, Share2, X } from 'lucide-react';
+import { generateBarcodeDataUrl } from '../lib/barcode';
 import { DEFAULT_CURRENCY, formatMoney, formatShortDateTime, getTimestampMs } from '../lib/crypto';
 import {
   downloadReceiptText,
@@ -28,6 +29,14 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
   const [printing, setPrinting] = useState(false);
   const [sharingPdf, setSharingPdf] = useState(false);
   const [feedback, setFeedback] = useState('');
+
+  const barcodeUrl = useMemo(
+    () =>
+      sale?.receiptNumber
+        ? generateBarcodeDataUrl(sale.receiptNumber, { width: 2, height: 48, fontSize: 12 })
+        : '',
+    [sale?.receiptNumber]
+  );
 
   if (!sale || !store) return null;
 
@@ -106,7 +115,9 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
         >
           <div className="text-center mb-3">
             <div className="font-bold text-sm uppercase tracking-wide">{store.name}</div>
-            {store.address && <div className="text-[11px] text-slate-600">{store.address}</div>}
+            <div className="text-[11px] text-slate-600">
+              Loc: {store.address || 'Add location in Store Settings'}
+            </div>
             <div className="text-[11px] text-slate-700 font-medium">
               Tel: {store.phone || 'Add phone in Store Settings'}
             </div>
@@ -183,7 +194,17 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
             )}
           </div>
 
-          <div className="border-t border-dashed border-slate-300 pt-2.5 text-center text-[11px] text-slate-600">
+          {barcodeUrl && (
+            <div className="border-t border-dashed border-slate-300 pt-2.5 pb-1.5 flex flex-col items-center">
+              <img
+                src={barcodeUrl}
+                alt={`Barcode ${sale.receiptNumber}`}
+                className="max-w-full h-auto max-h-16 object-contain"
+              />
+            </div>
+          )}
+
+          <div className="border-t border-dashed border-slate-300 pt-2 text-center text-[11px] text-slate-600">
             {store.receiptFooter || 'Thank you for shopping with us!'}
           </div>
         </div>

@@ -1,5 +1,6 @@
 import { jsPDF } from 'jspdf';
 import type { Sale, Store } from '../types';
+import { generateBarcodeDataUrl } from './barcode';
 import { DEFAULT_CURRENCY, formatMoney, formatShortDateTime, getPrinterCurrency, getTimestampMs } from './crypto';
 
 // Common BLE Thermal Printer Service UUIDs (ESC/POS)
@@ -154,7 +155,7 @@ export function buildReceiptPlainText(sale: Sale, store: Store, paperWidth: 58 |
   const lines: string[] = [];
 
   lines.push(store.name.toUpperCase());
-  if (store.address) lines.push(store.address);
+  if (store.address) lines.push(`Loc: ${store.address}`);
   if (store.phone) lines.push(`Tel: ${store.phone}`);
   lines.push(divider);
   lines.push(padLine(`Receipt: ${sale.receiptNumber}`, '', cols).trimEnd());
@@ -190,13 +191,31 @@ export function buildReceiptPlainText(sale: Sale, store: Store, paperWidth: 58 |
   return lines.join('\n');
 }
 
-function encodeEscPosBytes(text: string): Uint8Array {
+function encodeEscPosBarcode(code: string): number[] {
+  const safe = code.replace(/[^\x20-\x7E]/g, '').slice(0, 32);
+  if (!safe) return [];
+  const encoder = new TextEncoder();
+  const payload = [0x7b, 0x42, ...Array.from(encoder.encode(safe))]; // CODE128 Subset B
+  return [
+    0x1b, 0x61, 0x01, // Center align
+    0x1d, 0x68, 56, // Height 56 dots
+    0x1d, 0x77, 2, // Module width 2
+    0x1d, 0x48, 2, // HRI text below barcode
+    0x1d, 0x6b, 73, payload.length, ...payload,
+    0x0a,
+    0x1b, 0x61, 0x00, // Left align
+  ];
+}
+
+function encodeEscPosBytes(text: string, barcodeCode?: string): Uint8Array {
   const encoder = new TextEncoder();
   const init = [0x1b, 0x40];
   const alignLeft = [0x1b, 0x61, 0x00];
-  const body = Array.from(encoder.encode(text + '\n\n\n\n'));
+  const body = Array.from(encoder.encode(text + '\n'));
+  const barcode = barcodeCode ? encodeEscPosBarcode(barcodeCode) : [];
+  const trailer = Array.from(encoder.encode('\n\n\n'));
   const cut = [0x1d, 0x56, 0x42, 0x00];
-  return new Uint8Array([...init, ...alignLeft, ...body, ...cut]);
+  return new Uint8Array([...init, ...alignLeft, ...body, ...barcode, ...trailer, ...cut]);
 }
 
 async function sendBytesChunked(data: Uint8Array): Promise<void> {
@@ -221,13 +240,14 @@ export async function printReceiptViaBluetooth(
   paperWidth: 58 | 80
 ): Promise<void> {
   const text = buildReceiptPlainText(sale, store, paperWidth);
-  await sendBytesChunked(encodeEscPosBytes(text));
+  await sendBytesChunked(encodeEscPosBytes(text, sale.receiptNumber));
 }
 
 export async function printTestSlipViaBluetooth(store: Store, paperWidth: 58 | 80): Promise<void> {
   const cols = paperWidth === 58 ? 32 : 42;
   const text = [
     store.name.toUpperCase(),
+    ...(store.address ? [`Loc: ${store.address}`] : []),
     ...(store.phone ? [`Tel: ${store.phone}`] : []),
     '-'.repeat(cols),
     'THERMAL PRINTER TEST SLIP',
@@ -253,7 +273,7 @@ export function downloadReceiptText(sale: Sale, store: Store, paperWidth: 58 | 8
 
 export function generateReceiptPdfBlob(sale: Sale, store: Store, paperWidth: 58 | 80): Blob {
   const widthMm = paperWidth === 58 ? 58 : 80;
-  const estimatedHeight = Math.max(115, 78 + sale.items.length * 10 + (store.address ? 5 : 0) + (store.phone ? 5 : 0));
+  const estimatedHeight = Math.max(138, 108 + sale.items.length * 9 + (store.address ? 6 : 0) + (store.phone ? 5 : 0));
   const pdf = new jsPDF({
     orientation: 'portrait',
     unit: 'mm',
@@ -275,8 +295,8 @@ export function generateReceiptPdfBlob(sale: Sale, store: Store, paperWidth: 58 
   pdf.setFont('courier', 'normal');
   pdf.setFontSize(7.5);
   if (store.address) {
-    pdf.text(store.address, centerX, y, { align: 'center', maxWidth: widthMm - margin * 2 });
-    y += 4;
+    pdf.text(`Loc: ${store.address}`, centerX, y, { align: 'center', maxWidth: widthMm - margin * 2 });
+    y += 4.5;
   }
   if (store.phone) {
     pdf.text(`Tel: ${store.phone}`, centerX, y, { align: 'center' });
@@ -364,6 +384,17 @@ export function generateReceiptPdfBlob(sale: Sale, store: Store, paperWidth: 58 
   }
 
   drawDashed();
+  const barcodeDataUrl = generateBarcodeDataUrl(sale.receiptNumber, {
+    width: 2,
+    height: 48,
+    fontSize: 12,
+  });
+  if (barcodeDataUrl) {
+    const bcW = paperWidth === 58 ? 44 : 56;
+    const bcH = 16;
+    pdf.addImage(barcodeDataUrl, 'PNG', centerX - bcW / 2, y, bcW, bcH);
+    y += bcH + 3;
+  }
   pdf.setFontSize(7.5);
   pdf.text(store.receiptFooter || 'Thank you for shopping with us!', centerX, y, {
     align: 'center',

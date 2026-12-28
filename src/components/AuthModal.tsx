@@ -24,6 +24,7 @@ interface AuthModalProps {
   canClose?: boolean;
   onSetupStore: (params: {
     storeName: string;
+    address: string;
     phone: string;
     currency: string;
     taxRate: number;
@@ -79,6 +80,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
   // Store setup fields
   const [storeName, setStoreName] = useState('');
+  const [storeAddress, setStoreAddress] = useState('');
   const [storePhone, setStorePhone] = useState('');
   const [currency, setCurrency] = useState(DEFAULT_CURRENCY);
   const [taxRate, setTaxRate] = useState('0');
@@ -217,6 +219,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     try {
       const recKey = await onSetupStore({
         storeName: storeName.trim(),
+        address: storeAddress.trim(),
         phone: storePhone.trim(),
         currency: currency.trim() || DEFAULT_CURRENCY,
         taxRate: Number(taxRate) || 0,
@@ -482,6 +485,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             <div>
               <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Store Name</label>
               <input type="text" required value={storeName} onChange={(e) => setStoreName(e.target.value)} placeholder="e.g. Corner Market" className="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Shop Location / Address (printed on receipts)</label>
+              <input type="text" value={storeAddress} onChange={(e) => setStoreAddress(e.target.value)} placeholder="e.g. Oxford Street, Osu, Accra" className="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Shop Telephone (printed on receipts)</label>
