@@ -722,6 +722,9 @@ export async function loadChatAttachmentBlobUrl(
           const ref = doc(db, 'stores', storeId, 'messages', messageId, 'chunks', `${attachment.id}_${i}`);
           const snap = await getDoc(ref);
           if (snap.exists()) return snap;
+          if (typeof navigator !== 'undefined' && !navigator.onLine) {
+            throw new Error('This attachment is not cached for offline viewing yet. Connect to the internet to load it.');
+          }
           // Retry directly against the server in case local cache has a stale miss on a newly joined device.
           return getDocFromServer(ref);
         })
@@ -744,7 +747,8 @@ export async function loadChatAttachmentBlobUrl(
         error instanceof Error &&
         (error.message.includes('incomplete') ||
           error.message.includes('empty') ||
-          error.message.includes('invalid'))
+          error.message.includes('invalid') ||
+          error.message.includes('not cached for offline'))
       ) {
         throw error;
       }

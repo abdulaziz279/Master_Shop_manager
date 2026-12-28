@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Lock, X } from 'lucide-react';
 import { verifySecret } from '../lib/crypto';
 import { PasswordInput } from './PasswordInput';
@@ -27,6 +27,14 @@ export const PasswordPromptModal: React.FC<PasswordPromptModalProps> = ({
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!open) {
+      setPassword('');
+      setError('');
+      setBusy(false);
+    }
+  }, [open]);
 
   if (!open) return null;
 

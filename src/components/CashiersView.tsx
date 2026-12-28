@@ -12,9 +12,10 @@ interface CashiersViewProps {
   onRegisterCashier: (input: { name: string; username: string; role: CashierRole; pin: string }) => Promise<void>;
   onUpdateCashierProtected: (
     cashierId: string,
-    updates: { name: string; username: string; role: CashierRole; active: boolean; newPin?: string }
+    updates: { name: string; username: string; role: CashierRole; active: boolean; newPin?: string },
+    onSuccess?: () => void
   ) => void;
-  onDeleteCashier: (cashier: Cashier) => Promise<void>;
+  onDeleteCashierProtected: (cashier: Cashier) => void;
   onSwitchOperator: (next: ActiveOperator) => void;
   onSignOutCashier: (cashier: Cashier) => void;
   onResetToOwner: () => void;
@@ -27,7 +28,7 @@ export const CashiersView: React.FC<CashiersViewProps> = ({
   isStoreOwner,
   onRegisterCashier,
   onUpdateCashierProtected,
-  onDeleteCashier,
+  onDeleteCashierProtected,
   onSwitchOperator,
   onSignOutCashier,
   onResetToOwner,
@@ -62,10 +63,22 @@ export const CashiersView: React.FC<CashiersViewProps> = ({
   const todayKey = getTodayKey();
   const currency = store.currency || DEFAULT_CURRENCY;
 
+  const normalizeUsername = (raw: string) =>
+    raw.trim().toLowerCase().replace(/[^a-z0-9_.-]/g, '').slice(0, 40);
+
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
+    const cleanUser = normalizeUsername(username);
     if (!name.trim() || !username.trim()) {
       setError('Enter cashier name and username.');
+      return;
+    }
+    if (cleanUser.length < 2) {
+      setError('Username must contain at least 2 letters or numbers.');
+      return;
+    }
+    if (cashiers.some((c) => c.username.toLowerCase() === cleanUser)) {
+      setError(`Username "@${cleanUser}" is already taken by another cashier.`);
       return;
     }
     if (pin.length < 4) {
@@ -75,7 +88,7 @@ export const CashiersView: React.FC<CashiersViewProps> = ({
     setBusy(true);
     setError('');
     try {
-      await onRegisterCashier({ name: name.trim(), username: username.trim(), role, pin });
+      await onRegisterCashier({ name: name.trim(), username: cleanUser, role, pin });
       setName('');
       setUsername('');
       setPin('');
@@ -101,8 +114,17 @@ export const CashiersView: React.FC<CashiersViewProps> = ({
   const handleSaveEdit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!editing) return;
+    const cleanUser = normalizeUsername(editUsername);
     if (!editName.trim() || !editUsername.trim()) {
       setEditErr('Name and username are required.');
+      return;
+    }
+    if (cleanUser.length < 2) {
+      setEditErr('Username must contain at least 2 letters or numbers.');
+      return;
+    }
+    if (cashiers.some((c) => c.id !== editing.id && c.username.toLowerCase() === cleanUser)) {
+      setEditErr(`Username "@${cleanUser}" is already taken by another cashier.`);
       return;
     }
     if (editPin && editPin.length < 4) {
@@ -112,14 +134,17 @@ export const CashiersView: React.FC<CashiersViewProps> = ({
     const targetId = editing.id;
     const payload = {
       name: editName.trim(),
-      username: editUsername.trim(),
+      username: cleanUser,
       role: editRole,
       active: editActive,
       ...(editPin ? { newPin: editPin } : {}),
     };
-    setEditing(null);
-    // Triggers manager password verification before modifying cashier details
-    onUpdateCashierProtected(targetId, payload);
+    // Keep the edit modal open behind PasswordPromptModal so edits aren't lost on cancel/retry
+    onUpdateCashierProtected(targetId, payload, () => {
+      setEditing(null);
+      setEditPin('');
+      setEditErr('');
+    });
   };
 
   const handleCashierLogin = async (e: React.FormEvent) => {
@@ -203,6 +228,12 @@ export const CashiersView: React.FC<CashiersViewProps> = ({
           {store.syncKey}
         </span>
       </div>
+
+      {!isStoreOwner && (
+        <div className="rounded-xl border border-amber-200 dark:border-amber-900 bg-amber-50/70 dark:bg-amber-950/30 px-4 py-2.5 text-xs text-amber-800 dark:text-amber-300">
+          Only the Store Owner&apos;s account can register, edit, or remove cashiers. You can still sign into a cashier shift using your PIN.
+        </div>
+      )}
 
       {cashiers.length === 0 ? (
         <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-10 text-center">
@@ -299,18 +330,19 @@ export const CashiersView: React.FC<CashiersViewProps> = ({
                       <button
                         type="button"
                         aria-label={`Edit ${c.name}`}
-                        title="Edit cashier details (manager password protected)"
+                        title="Modify cashier details (manager password protected)"
                         onClick={() => openEdit(c)}
-                        className="h-10 w-10 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-emerald-600 flex items-center justify-center"
+                        className="h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:text-emerald-600 hover:border-emerald-300 dark:hover:border-emerald-800 inline-flex items-center justify-center gap-1.5"
                       >
-                        <Pencil className="w-4 h-4" />
+                        <Pencil className="w-3.5 h-3.5" />
+                        Edit
                       </button>
                       <button
                         type="button"
                         aria-label={`Remove ${c.name}`}
                         title="Remove cashier"
-                        onClick={() => void onDeleteCashier(c)}
-                        className="h-10 w-10 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-rose-600 flex items-center justify-center"
+                        onClick={() => onDeleteCashierProtected(c)}
+                        className="h-10 w-10 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-rose-600 hover:border-rose-300 dark:hover:border-rose-800 flex items-center justify-center shrink-0"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -342,8 +374,11 @@ export const CashiersView: React.FC<CashiersViewProps> = ({
                 <input required type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Sarah Mensah" className="w-full h-10 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm" />
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Username</label>
+                <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Username (lowercase, no spaces)</label>
                 <input required type="text" value={username} onChange={(e) => setUsername(e.target.value)} placeholder="e.g. sarah" className="w-full h-10 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm font-mono" />
+                {username.trim() && normalizeUsername(username) !== username.trim() && (
+                  <p className="text-[11px] text-slate-500 mt-1 font-mono">Saved as: @{normalizeUsername(username)}</p>
+                )}
               </div>
               <div>
                 <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Role</label>
@@ -392,8 +427,11 @@ export const CashiersView: React.FC<CashiersViewProps> = ({
                 <input required type="text" value={editName} onChange={(e) => setEditName(e.target.value)} className="w-full h-10 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm" />
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Username</label>
+                <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Username (lowercase, no spaces)</label>
                 <input required type="text" value={editUsername} onChange={(e) => setEditUsername(e.target.value)} className="w-full h-10 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm font-mono" />
+                {editUsername.trim() && normalizeUsername(editUsername) !== editUsername.trim() && (
+                  <p className="text-[11px] text-slate-500 mt-1 font-mono">Saved as: @{normalizeUsername(editUsername)}</p>
+                )}
               </div>
               <div>
                 <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Role</label>
@@ -403,8 +441,8 @@ export const CashiersView: React.FC<CashiersViewProps> = ({
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">New Shift PIN (leave blank to keep)</label>
-                <PasswordInput value={editPin} onChange={(e) => setEditPin(e.target.value)} placeholder="Optional reset" className="w-full h-10 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm font-mono" />
+                <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Reset Cashier PIN (leave blank to keep current)</label>
+                <PasswordInput value={editPin} onChange={(e) => setEditPin(e.target.value)} placeholder="Optional new PIN (min 4)" className="w-full h-10 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm font-mono" />
               </div>
               <label className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer pt-1">
                 <input type="checkbox" checked={editActive} onChange={(e) => setEditActive(e.target.checked)} className="w-4 h-4 accent-emerald-600" />

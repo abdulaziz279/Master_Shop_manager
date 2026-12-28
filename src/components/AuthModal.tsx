@@ -105,6 +105,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [cashierUsername, setCashierUsername] = useState('');
   const [cashierPin, setCashierPin] = useState('');
   const [cashierSyncKey, setCashierSyncKey] = useState('');
+  const [showDeviceLinkForm, setShowDeviceLinkForm] = useState(false);
 
   // Owner switch verification (when a cashier is currently active on a shared device)
   const [ownerSwitchPassword, setOwnerSwitchPassword] = useState('');
@@ -165,6 +166,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setNotice('');
     setCashierPin('');
     setOwnerSwitchPassword('');
+    setShowDeviceLinkForm(false);
   };
 
   const handleGoogleSignIn = async () => {
@@ -465,7 +467,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
   const showGoogleDivider =
     activeView === 'register' ||
-    (activeView === 'login' && !isAuthenticated);
+    (activeView === 'login' && loginRole === 'owner' && !isAuthenticated);
 
   return (
     <div className="fixed inset-0 z-[85] flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4 overflow-y-auto">
@@ -708,146 +710,143 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           </form>
         )}
 
-        {/* LOGIN -> CASHIER (already authenticated on store device -> pick Cashier + PIN) */}
-        {activeView === 'login' && loginRole === 'cashier' && isAuthenticated && currentStore && (
+        {/* LOGIN -> CASHIER (PIN-only login when cashiers are loaded on this device) */}
+        {activeView === 'login' && loginRole === 'cashier' && activeCashiers.length > 0 && (
           <form onSubmit={(e) => void handleCashierShiftLogin(e)} className="space-y-3.5">
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-3.5 py-2.5 text-xs text-slate-600 dark:text-slate-400">
-              Store: <span className="font-semibold text-slate-900 dark:text-slate-100">{currentStore.name}</span>
-            </div>
-
-            {activeCashiers.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 p-4 text-center text-xs text-slate-500 dark:text-slate-400">
-                No active cashiers are registered in this store yet. Sign in as Owner and register a cashier under the Cashiers tab first.
+            {currentStore && (
+              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-3.5 py-2.5 text-xs text-slate-600 dark:text-slate-400">
+                Store: <span className="font-semibold text-slate-900 dark:text-slate-100">{currentStore.name}</span>
               </div>
-            ) : (
-              <>
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    Select Cashier
-                  </label>
-                  <select
-                    value={selectedCashierId}
-                    onChange={(e) => {
-                      setSelectedCashierId(e.target.value);
-                      setError('');
-                    }}
-                    className="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                  >
-                    {activeCashiers.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name} (@{c.username} · {c.role})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    Shift PIN / Password
-                  </label>
-                  <PasswordInput
-                    required
-                    value={cashierPin}
-                    onChange={(e) => setCashierPin(e.target.value)}
-                    placeholder="Enter cashier PIN or password"
-                    className="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                  />
-                </div>
-                <button
-                  type="submit"
-                  disabled={busy}
-                  className="w-full h-11 rounded-xl bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700 transition-colors disabled:opacity-60"
-                >
-                  {busy ? 'Verifying...' : 'Sign In as Cashier'}
-                </button>
-              </>
             )}
+            <div>
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                Select Cashier
+              </label>
+              <select
+                value={selectedCashierId}
+                onChange={(e) => {
+                  setSelectedCashierId(e.target.value);
+                  setError('');
+                }}
+                className="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              >
+                {activeCashiers.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name} (@{c.username})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                Cashier PIN
+              </label>
+              <PasswordInput
+                autoFocus
+                required
+                value={cashierPin}
+                onChange={(e) => setCashierPin(e.target.value)}
+                placeholder="Enter your PIN"
+                className="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={busy}
+              className="w-full h-11 rounded-xl bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700 transition-colors disabled:opacity-60"
+            >
+              {busy ? 'Verifying...' : 'Sign In as Cashier'}
+            </button>
           </form>
         )}
 
-        {/* LOGIN -> CASHIER (signed-out device -> auth device + optional Live Sync Key) */}
-        {activeView === 'login' && loginRole === 'cashier' && !isAuthenticated && (
+        {/* LOGIN -> CASHIER (no cashiers loaded on this device yet) */}
+        {activeView === 'login' && loginRole === 'cashier' && activeCashiers.length === 0 && (
           <div className="space-y-4">
-            {currentStore && activeCashiers.length > 0 && (
-              <form
-                onSubmit={(e) => void handleCashierShiftLogin(e)}
-                className="space-y-3 rounded-xl border border-emerald-200 dark:border-emerald-900 bg-emerald-50/50 dark:bg-emerald-950/20 p-3.5"
-              >
-                <p className="text-xs font-semibold text-emerald-800 dark:text-emerald-300">
-                  Quick Shift Login ({currentStore.name})
-                </p>
-                <select
-                  value={selectedCashierId}
-                  onChange={(e) => setSelectedCashierId(e.target.value)}
-                  className="w-full h-10 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                >
-                  {activeCashiers.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name} (@{c.username})
-                    </option>
-                  ))}
-                </select>
-                <PasswordInput
-                  required
-                  value={cashierPin}
-                  onChange={(e) => setCashierPin(e.target.value)}
-                  placeholder="Shift PIN / Password"
-                  className="w-full h-10 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                />
-                <button
-                  type="submit"
-                  disabled={busy}
-                  className="w-full h-10 rounded-xl bg-emerald-600 text-white text-xs font-medium hover:bg-emerald-700 disabled:opacity-60"
-                >
-                  Start Cached Shift
-                </button>
-              </form>
-            )}
+            {isAuthenticated && currentStore ? (
+              <div className="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 p-4 text-center text-xs text-slate-500 dark:text-slate-400">
+                No active cashiers are registered in <span className="font-semibold text-slate-800 dark:text-slate-200">{currentStore.name}</span> yet. Ask the owner to register a cashier with a PIN under the Cashiers tab first.
+              </div>
+            ) : (
+              <>
+                <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-4 text-center space-y-2">
+                  <p className="text-xs font-medium text-slate-800 dark:text-slate-200">
+                    Cashier sign-in uses only your Cashier PIN.
+                  </p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    No cashiers are linked to this device yet. Connect this device to your store once so cashiers can sign in with just their PIN.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setShowDeviceLinkForm((v) => !v)}
+                    className="mt-1 inline-flex h-9 px-3.5 items-center justify-center rounded-lg border border-emerald-600/40 text-xs font-medium text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/30"
+                  >
+                    {showDeviceLinkForm ? 'Hide First-Time Setup' : 'Link This Device to Store'}
+                  </button>
+                </div>
 
-            <form onSubmit={(e) => void handleCashierDeviceAuth(e)} className="space-y-3">
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Sign in with your account and enter the store&apos;s Live Sync Key to sync your cashier profile and start a shift.
-              </p>
-              <div>
-                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                  Live Sync Key (optional if already linked)
-                </label>
-                <input
-                  type="text"
-                  value={cashierSyncKey}
-                  onChange={(e) => setCashierSyncKey(e.target.value.toUpperCase())}
-                  placeholder="SYNC-XXXX-XXXX"
-                  className="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Email</label>
-                <input
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="cashier@shop.com"
-                  className="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Account Password</label>
-                <PasswordInput
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter password"
-                  className="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                />
-              </div>
-              <button
-                type="submit"
-                disabled={busy}
-                className="w-full h-11 rounded-xl bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700 transition-colors disabled:opacity-60"
-              >
-                {busy ? 'Connecting...' : 'Sign In as Cashier'}
-              </button>
-            </form>
+                {showDeviceLinkForm && (
+                  <div className="space-y-3 pt-1">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void handleGoogleSignIn()}
+                      className="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-medium text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors flex items-center justify-center gap-2.5"
+                    >
+                      <svg className="w-4 h-4" viewBox="0 0 24 24" aria-hidden="true">
+                        <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+                        <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+                        <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
+                        <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
+                      </svg>
+                      Connect with Google
+                    </button>
+                    <form onSubmit={(e) => void handleCashierDeviceAuth(e)} className="space-y-3">
+                      <div>
+                        <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                          Live Sync Key
+                        </label>
+                        <input
+                          type="text"
+                          value={cashierSyncKey}
+                          onChange={(e) => setCashierSyncKey(e.target.value.toUpperCase())}
+                          placeholder="SYNC-XXXX-XXXX"
+                          className="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Store Account Email</label>
+                        <input
+                          type="email"
+                          required
+                          value={email}
+                          onChange={(e) => setEmail(e.target.value)}
+                          placeholder="owner@shop.com"
+                          className="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Account Password</label>
+                        <PasswordInput
+                          required
+                          value={password}
+                          onChange={(e) => setPassword(e.target.value)}
+                          placeholder="Enter password"
+                          className="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        />
+                      </div>
+                      <button
+                        type="submit"
+                        disabled={busy}
+                        className="w-full h-11 rounded-xl bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700 transition-colors disabled:opacity-60"
+                      >
+                        {busy ? 'Connecting...' : 'Link Device & Continue'}
+                      </button>
+                    </form>
+                  </div>
+                )}
+              </>
+            )}
           </div>
         )}
 

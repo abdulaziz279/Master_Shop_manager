@@ -14,7 +14,7 @@ import firebaseConfig from '../../firebase-applet-config.json';
 const app = initializeApp(firebaseConfig);
 
 // Offline persistent cache across tabs & reloads, bound to the provisioned database ID.
-// Falls back cleanly when IndexedDB is unavailable (e.g. private browsing or restricted WebViews).
+// Auto-detects long-polling when WebChannel streaming is blocked (iframes/proxies/flaky mobile networks).
 function createFirestoreInstance(): Firestore {
   try {
     return initializeFirestore(
@@ -23,6 +23,7 @@ function createFirestoreInstance(): Firestore {
         localCache: persistentLocalCache({
           tabManager: persistentMultipleTabManager(),
         }),
+        experimentalAutoDetectLongPolling: true,
       },
       firebaseConfig.firestoreDatabaseId
     );
@@ -95,13 +96,12 @@ export function isQuotaExceededError(error: unknown): boolean {
 }
 
 export async function testConnection(): Promise<void> {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return;
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
   } catch (error) {
     if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
+      console.warn('Firestore client is currently offline.');
     }
   }
 }
-
-void testConnection();

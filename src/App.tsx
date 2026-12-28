@@ -96,8 +96,13 @@ import { SettingsSidebar } from './components/SettingsSidebar';
 const LS_THEME = 'ledgershop_dark_mode';
 const LS_PIN_HASH = 'ledgershop_pin_hash';
 const LS_PIN_ENABLED = 'ledgershop_pin_enabled';
+const LS_APP_UNLOCKED = 'ledgershop_app_unlocked';
+const LS_ACTIVE_TAB = 'ledgershop_active_tab';
+const LS_ACTIVE_OPERATOR = 'ledgershop_active_operator';
 const LS_PAPER_WIDTH = 'ledgershop_paper_width';
 const LS_OFFLINE_CACHE = 'ledgershop_offline_snapshot_v1';
+
+const VALID_TABS: AppTab[] = ['pos', 'dashboard', 'inventory', 'cashiers', 'chat', 'reports'];
 
 interface PendingProtectedAction {
   title: string;
@@ -136,10 +141,13 @@ export default function App() {
   });
   const [appLocked, setAppLocked] = useState<boolean>(() => {
     try {
-      const val = localStorage.getItem(LS_PIN_ENABLED);
-      return val === null ? true : val === '1';
+      const enabledVal = localStorage.getItem(LS_PIN_ENABLED);
+      const pinEnabled = enabledVal === null ? true : enabledVal === '1';
+      if (!pinEnabled) return false;
+      // Stay unlocked across refreshes once unlocked or set up; only explicit Lock App re-locks
+      return localStorage.getItem(LS_APP_UNLOCKED) !== '1';
     } catch {
-      return true;
+      return false;
     }
   });
 
@@ -174,13 +182,31 @@ export default function App() {
   const [messages, setMessages] = useState<ChatMessage[]>(initialCache?.messages || []);
   const [notifications, setNotifications] = useState<ShopNotification[]>(initialCache?.notifications || []);
 
-  // Active UI state
-  const [activeTab, setActiveTab] = useState<AppTab>('pos');
+  // Active UI state (restored across refreshes so user stays where they were)
+  const [activeTab, setActiveTab] = useState<AppTab>(() => {
+    try {
+      const saved = localStorage.getItem(LS_ACTIVE_TAB) as AppTab | null;
+      return saved && VALID_TABS.includes(saved) ? saved : 'pos';
+    } catch {
+      return 'pos';
+    }
+  });
   const [cart, setCart] = useState<CartItem[]>([]);
-  const [operator, setOperator] = useState<ActiveOperator>({
-    id: 'owner',
-    name: 'Shop Owner',
-    role: 'owner',
+  const [operator, setOperator] = useState<ActiveOperator>(() => {
+    try {
+      const raw = localStorage.getItem(LS_ACTIVE_OPERATOR);
+      if (raw) {
+        const parsed = JSON.parse(raw) as ActiveOperator;
+        if (parsed?.id && parsed?.name && parsed?.role) return parsed;
+      }
+    } catch {
+      // Ignore invalid saved operator
+    }
+    return {
+      id: 'owner',
+      name: 'Shop Owner',
+      role: 'owner',
+    };
   });
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
@@ -225,6 +251,24 @@ export default function App() {
       // Ignore storage error
     }
   }, [darkMode]);
+
+  // Persist active tab so refreshing keeps the user on the same screen
+  useEffect(() => {
+    try {
+      localStorage.setItem(LS_ACTIVE_TAB, activeTab);
+    } catch {
+      // Ignore storage error
+    }
+  }, [activeTab]);
+
+  // Persist active operator so refreshing keeps active cashier or owner signed in
+  useEffect(() => {
+    try {
+      localStorage.setItem(LS_ACTIVE_OPERATOR, JSON.stringify(operator));
+    } catch {
+      // Ignore storage error
+    }
+  }, [operator]);
 
   // Listen to Firebase Auth state
   useEffect(() => {
@@ -510,6 +554,7 @@ export default function App() {
     try {
       localStorage.setItem(LS_PIN_HASH, hash);
       localStorage.setItem(LS_PIN_ENABLED, '1');
+      localStorage.setItem(LS_APP_UNLOCKED, '1');
     } catch {
       // Ignore
     }
@@ -524,6 +569,7 @@ export default function App() {
     setLocalPinEnabled(enabled);
     try {
       localStorage.setItem(LS_PIN_ENABLED, enabled ? '1' : '0');
+      if (!enabled) localStorage.setItem(LS_APP_UNLOCKED, '1');
     } catch {
       // Ignore
     }
@@ -740,7 +786,13 @@ export default function App() {
     await signOut(auth);
     setCart([]);
     setAuthModalMode('none');
-    try { localStorage.removeItem(LS_OFFLINE_CACHE); } catch { /* ignore */ }
+    setActiveTab('pos');
+    setOperator({ id: 'owner', name: 'Shop Owner', role: 'owner' });
+    try {
+      localStorage.removeItem(LS_OFFLINE_CACHE);
+      localStorage.removeItem(LS_ACTIVE_OPERATOR);
+      localStorage.removeItem(LS_ACTIVE_TAB);
+    } catch { /* ignore */ }
     showToast('Signed out.');
   };
 
@@ -752,7 +804,14 @@ export default function App() {
         pinHash={localPinHash}
         recoveryKeyHash={store?.recoveryKeyHash}
         storeName={store?.name}
-        onUnlock={() => setAppLocked(false)}
+        onUnlock={() => {
+          try {
+            localStorage.setItem(LS_APP_UNLOCKED, '1');
+          } catch {
+            // Ignore
+          }
+          setAppLocked(false);
+        }}
         onSetupPin={handleSetupPin}
         onResetPinWithRecovery={handleSetupPin}
       />
@@ -918,7 +977,7 @@ export default function App() {
                   await registerCashierDoc(store.id, store.ownerId, operator.name, input);
                   showToast(`Registered cashier ${input.name}.`);
                 }}
-                onUpdateCashierProtected={(cashierId, updates) => {
+                onUpdateCashierProtected={(cashierId, updates, onSuccess) => {
                   setProtectedAction({
                     title: 'Confirm Cashier Update',
                     description: `Enter the Manager Password to update "${updates.name}".`,
@@ -933,16 +992,25 @@ export default function App() {
                           role: updates.role,
                         }));
                       }
+                      onSuccess?.();
                       showToast(`Updated cashier ${updates.name}.`);
                     },
                   });
                 }}
-                onDeleteCashier={async (cashier) => {
-                  await deleteCashierDoc(store.id, store.ownerId, cashier, operator.name);
-                  if (operator.id === cashier.id && firebaseUser) {
-                    setOperator({ id: firebaseUser.uid, name: userAccount?.displayName || 'Shop Owner', role: 'owner' });
-                  }
-                  showToast(`Removed cashier ${cashier.name}.`);
+                onDeleteCashierProtected={(cashier) => {
+                  setProtectedAction({
+                    title: 'Remove Cashier',
+                    description: `Enter the Manager Password to permanently remove "${cashier.name}" (@${cashier.username}) from this store.`,
+                    confirmLabel: 'Remove Cashier',
+                    danger: true,
+                    run: async () => {
+                      await deleteCashierDoc(store.id, store.ownerId, cashier, operator.name);
+                      if (operator.id === cashier.id && firebaseUser) {
+                        setOperator({ id: firebaseUser.uid, name: userAccount?.displayName || 'Shop Owner', role: 'owner' });
+                      }
+                      showToast(`Removed cashier ${cashier.name}.`);
+                    },
+                  });
                 }}
                 onSwitchOperator={(next) => {
                   setOperator(next);
@@ -1064,7 +1132,14 @@ export default function App() {
         onConnectPrinter={handleConnectPrinter}
         onDisconnectPrinter={handleDisconnectPrinter}
         onChangePaperWidth={handleChangePaperWidth}
-        onLockNow={() => setAppLocked(true)}
+        onLockNow={() => {
+          try {
+            localStorage.removeItem(LS_APP_UNLOCKED);
+          } catch {
+            // Ignore
+          }
+          setAppLocked(true);
+        }}
         onTogglePinEnabled={handleTogglePinEnabled}
         onChangeStartupPin={handleSetupPin}
         onRenameAccount={async (newName) => {
