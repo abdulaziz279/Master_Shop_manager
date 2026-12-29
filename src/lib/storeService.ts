@@ -66,6 +66,15 @@ export const STARTER_PRODUCTS: Array<Omit<Product, 'id' | 'ownerId' | 'createdAt
   { name: 'Paper Towel Roll', sku: 'HHD-001', category: 'Household', price: 2.95, cost: 1.35, stock: 22, lowStockThreshold: 6, barcode: '8901005001', unit: 'roll' },
 ];
 
+function isFirestoreOfflineError(error: unknown): boolean {
+  const msg = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
+  return (
+    msg.includes('client is offline') ||
+    msg.includes('unavailable') ||
+    msg.includes("backend didn't respond")
+  );
+}
+
 export async function ensureUserAccount(params: {
   uid: string;
   displayName: string;
@@ -91,6 +100,9 @@ export async function ensureUserAccount(params: {
     await setDoc(userRef, newUser);
     return newUser;
   } catch (error) {
+    if (isFirestoreOfflineError(error)) {
+      throw error;
+    }
     handleFirestoreError(error, OperationType.WRITE, `users/${params.uid}`);
   }
 }
@@ -604,8 +616,9 @@ export async function performMidnightReset(params: {
   cashiers: Cashier[];
   closedBy: string;
   newOpeningFloat?: number;
+  existingDailyCloses?: DailyClose[];
 }): Promise<DailyClose | null> {
-  const { store, todaySales, cashiers, closedBy, newOpeningFloat } = params;
+  const { store, todaySales, cashiers, closedBy, newOpeningFloat, existingDailyCloses } = params;
   const oldDateKey = store.lastActiveDate || getTodayKey();
   const newDateKey = getTodayKey();
   const dateKeyToArchive = oldDateKey === newDateKey ? oldDateKey : oldDateKey;
@@ -635,9 +648,25 @@ export async function performMidnightReset(params: {
 
   try {
     const closeRef = doc(db, 'stores', store.id, 'dailyCloses', dateKeyToArchive);
-    const existingClose = await getDoc(closeRef);
+    let closeAlreadyExists = Boolean(
+      existingDailyCloses?.some((dc) => dc.dateKey === dateKeyToArchive)
+    );
+    if (!closeAlreadyExists) {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        return null;
+      }
+      try {
+        const existingClose = await getDoc(closeRef);
+        closeAlreadyExists = existingClose.exists();
+      } catch (readErr) {
+        if (isFirestoreOfflineError(readErr)) {
+          return null;
+        }
+        throw readErr;
+      }
+    }
     const batch = writeBatch(db);
-    if (!existingClose.exists() && (salesForClose.length > 0 || store.openingFloat > 0)) {
+    if (!closeAlreadyExists && (salesForClose.length > 0 || store.openingFloat > 0)) {
       batch.set(closeRef, archive);
     }
     batch.update(doc(db, 'stores', store.id), {
@@ -665,6 +694,9 @@ export async function performMidnightReset(params: {
     });
     return archive;
   } catch (error) {
+    if (isFirestoreOfflineError(error)) {
+      return null;
+    }
     handleFirestoreError(error, OperationType.WRITE, `stores/${store.id}/dailyCloses/${dateKeyToArchive}`);
   }
 }

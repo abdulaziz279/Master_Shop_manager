@@ -473,20 +473,23 @@ export default function App() {
 
   // Automatic Midnight Balance Reset check
   useEffect(() => {
-    if (!store || !firebaseUser) return;
+    if (!store || !firebaseUser || !isOnline) return;
     const checkReset = async () => {
       const todayKey = getTodayKey();
       if (store.lastActiveDate && store.lastActiveDate !== todayKey && !midnightResetInFlight.current) {
         midnightResetInFlight.current = true;
         try {
-          await performMidnightReset({
+          const result = await performMidnightReset({
             store,
             todaySales: sales,
             cashiers,
             closedBy: 'Midnight Auto-Reset',
             newOpeningFloat: 0,
+            existingDailyCloses: dailyCloses,
           });
-          showToast(`New day started (${todayKey}) — cashier balances reset.`);
+          if (result) {
+            showToast(`New day started (${todayKey}) — cashier balances reset.`);
+          }
         } catch (err) {
           console.warn('Midnight reset check skipped:', err);
         } finally {
@@ -497,7 +500,7 @@ export default function App() {
     void checkReset();
     const timer = window.setInterval(() => void checkReset(), 60_000);
     return () => window.clearInterval(timer);
-  }, [store, sales, cashiers, firebaseUser, showToast]);
+  }, [store, sales, cashiers, dailyCloses, firebaseUser, isOnline, showToast]);
 
   const isStoreOwner = Boolean(firebaseUser && store && store.ownerId === firebaseUser.uid);
 
@@ -976,14 +979,19 @@ export default function App() {
                 onOpenInventory={() => setActiveTab('inventory')}
                 onViewSale={(sale) => setReceiptSale(sale)}
                 onResetDay={async (newFloat) => {
-                  await performMidnightReset({
+                  const result = await performMidnightReset({
                     store,
                     todaySales: sales,
                     cashiers,
                     closedBy: operator.name,
                     newOpeningFloat: newFloat,
+                    existingDailyCloses: dailyCloses,
                   });
-                  showToast('Daily balances reset & archived.');
+                  showToast(
+                    result
+                      ? 'Daily balances reset & archived.'
+                      : 'Reconnect to the internet to complete the daily close reset.'
+                  );
                 }}
               />
             )}

@@ -14,7 +14,7 @@ import firebaseConfig from '../../firebase-applet-config.json';
 const app = initializeApp(firebaseConfig);
 
 // Offline persistent cache across tabs & reloads, bound to the provisioned database ID.
-// Auto-detects long-polling when WebChannel streaming is blocked (iframes/proxies/flaky mobile networks).
+// Force long-polling to avoid 10s WebChannel timeouts inside sandboxed iframes and restricted networks.
 function createFirestoreInstance(): Firestore {
   try {
     return initializeFirestore(
@@ -23,7 +23,7 @@ function createFirestoreInstance(): Firestore {
         localCache: persistentLocalCache({
           tabManager: persistentMultipleTabManager(),
         }),
-        experimentalAutoDetectLongPolling: true,
+        experimentalForceLongPolling: true,
       },
       firebaseConfig.firestoreDatabaseId
     );
